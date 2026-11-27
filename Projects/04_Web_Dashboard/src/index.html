@@ -1,0 +1,233 @@
+﻿<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SSDATA DEV Dashboard - SOFTECHDB9_DEV</title>
+  <style>
+    body { font-family: Tahoma, Arial, sans-serif; background: #f4f6f9; margin: 0; padding: 20px; color: #1e293b; }
+    .container { max-width: 1150px; margin: auto; }
+    .card { background: #fff; border-radius: 10px; padding: 18px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .badge { display: inline-block; background: #e0f2fe; color: #0369a1; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    input, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 14px; }
+    input { flex: 1; min-width: 240px; }
+    button { background: #0284c7; color: #fff; border: none; cursor: pointer; font-weight: bold; }
+    button:hover { background: #0369a1; }
+    button.secondary { background: #334155; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+    th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: right; }
+    th { background: #f8fafc; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .muted { color: #64748b; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <span class="badge">DEV ISOLATED • .\SSDATA_DEV • SOFTECHDB9_DEV</span>
+      <h2 style="margin: 8px 0 4px;">لوحة متابعة الأصناف والأرصدة وحركات المخزون (Ssdata Dev)</h2>
+      <div class="muted">متصلة بـ API المحلي على: <strong id="apiBaseText">http://localhost:5099</strong></div>
+
+      <div class="row">
+        <input id="searchInput" type="text" value="6222017015288" placeholder="أدخل باركود كود صنف أو جزء من الاسم..." />
+        <button id="btnLookup" type="button">بحث شامل (Lookup)</button>
+        <button id="btnSearch" type="button" class="secondary">بحث بالاسم (Search)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>نتائج البحث</h3>
+      <div id="statusText" class="muted">جاهز للبحث...</div>
+      <table id="itemsTable">
+        <thead>
+          <tr>
+            <th>كود الصنف</th>
+            <th>اسم الصنف</th>
+            <th>الباركود</th>
+            <th>سعر البيع</th>
+            <th>التكلفة</th>
+            <th>الرصيد الكلي</th>
+            <th>إجراءات</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>أرصدة المخازن / الفروع (stkbal)</h3>
+        <div id="selectedItemStockTitle" class="muted">اختر صنفا لعرض أرصدته</div>
+        <table id="stockTable">
+          <thead>
+            <tr>
+              <th>الفرع</th>
+              <th>المخزن</th>
+              <th>الرصيد الحالي</th>
+              <th>تكلفة حالية</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>آخر حركات المخزون (stktrans)</h3>
+        <div id="selectedItemMovTitle" class="muted">اختر صنفا لعرض حركاته</div>
+        <table id="movementsTable">
+          <thead>
+            <tr>
+              <th>المستند</th>
+              <th>الرقم</th>
+              <th>التاريخ</th>
+              <th>الكمية</th>
+              <th>الرصيد بعد</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "http://localhost:5099";
+
+    function extractList(data) {
+      if (Array.isArray(data)) return data;
+      if (data && Array.isArray(data.value)) return data.value;
+      return [];
+    }
+
+    function setStatus(msg) {
+      document.getElementById("statusText").textContent = msg;
+    }
+
+    async function lookupQuery() {
+      const q = document.getElementById("searchInput").value.trim();
+      if (!q) return;
+      setStatus("جاري البحث الشامل...");
+      try {
+        const res = await fetch(API_BASE + "/api/dev/items/lookup?q=" + encodeURIComponent(q));
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const json = await res.json();
+        const rows = extractList(json);
+        renderItems(rows);
+        setStatus("تم العثور على " + rows.length + " نتيجة.");
+        if (rows.length > 0 && rows[0].itemCode) {
+          loadItemDetails(rows[0].itemCode, rows[0].itemName || "");
+        }
+      } catch (err) {
+        console.error(err);
+        setStatus("تعذر جلب البيانات: " + err.message);
+      }
+    }
+
+    async function searchByName() {
+      const name = document.getElementById("searchInput").value.trim();
+      if (!name) return;
+      setStatus("جاري البحث بالاسم...");
+      try {
+        const res = await fetch(API_BASE + "/api/dev/items/search?name=" + encodeURIComponent(name));
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const json = await res.json();
+        const rows = extractList(json);
+        renderItems(rows);
+        setStatus("تم العثور على " + rows.length + " صنف بالاسم.");
+      } catch (err) {
+        console.error(err);
+        setStatus("تعذر البحث بالاسم: " + err.message);
+      }
+    }
+
+    function renderItems(items) {
+      const tbody = document.querySelector("#itemsTable tbody");
+      tbody.innerHTML = "";
+      for (const it of items) {
+        const tr = document.createElement("tr");
+        const code = it.itemCode ?? "";
+        const name = it.itemName ?? "";
+
+        const tdCode = document.createElement("td");
+        tdCode.textContent = code;
+
+        const tdName = document.createElement("td");
+        tdName.textContent = name;
+
+        const tdBarcode = document.createElement("td");
+        tdBarcode.textContent = it.barcode ?? "-";
+
+        const tdSale = document.createElement("td");
+        tdSale.textContent = it.itemSalePrice ?? 0;
+
+        const tdCost = document.createElement("td");
+        tdCost.textContent = it.itemCostPrice ?? 0;
+
+        const tdQty = document.createElement("td");
+        tdQty.textContent = it.totalNowQty ?? 0;
+
+        const tdAct = document.createElement("td");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "أرصدة وحركات";
+        btn.addEventListener("click", () => loadItemDetails(code, name));
+        tdAct.appendChild(btn);
+
+        tr.append(tdCode, tdName, tdBarcode, tdSale, tdCost, tdQty, tdAct);
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function loadItemDetails(itemCode, itemName) {
+      if (!itemCode) return;
+      document.getElementById("selectedItemStockTitle").textContent = "الصنف: " + itemName + " (" + itemCode + ")";
+      document.getElementById("selectedItemMovTitle").textContent = "الصنف: " + itemName + " (" + itemCode + ")";
+
+      try {
+        const [stockRes, movRes] = await Promise.all([
+          fetch(API_BASE + "/api/dev/items/" + encodeURIComponent(itemCode) + "/stock"),
+          fetch(API_BASE + "/api/dev/items/" + encodeURIComponent(itemCode) + "/movements?top=15")
+        ]);
+
+        const stockRows = extractList(await stockRes.json());
+        const movRows = extractList(await movRes.json());
+
+        const stockBody = document.querySelector("#stockTable tbody");
+        stockBody.innerHTML = "";
+        for (const s of stockRows) {
+          const tr = document.createElement("tr");
+          tr.innerHTML =
+            "<td>" + (s.branchCode ?? "-") + "</td>" +
+            "<td>" + (s.storeCode ?? "-") + "</td>" +
+            "<td>" + (s.nowQty ?? 0) + "</td>" +
+            "<td>" + (s.nowCostPrice ?? 0) + "</td>";
+          stockBody.appendChild(tr);
+        }
+
+        const movBody = document.querySelector("#movementsTable tbody");
+        movBody.innerHTML = "";
+        for (const m of movRows) {
+          const dt = m.docDate ? new Date(m.docDate).toLocaleDateString("ar-EG") : "-";
+          const tr = document.createElement("tr");
+          tr.innerHTML =
+            "<td>" + (m.docCode ?? "-") + "</td>" +
+            "<td>" + (m.docNumber ?? "-") + "</td>" +
+            "<td>" + dt + "</td>" +
+            "<td>" + (m.transQty ?? 0) + "</td>" +
+            "<td>" + (m.newQty ?? 0) + "</td>";
+          movBody.appendChild(tr);
+        }
+      } catch (err) {
+        console.error(err);
+        setStatus("خطأ أثناء تحميل الأرصدة/الحركات: " + err.message);
+      }
+    }
+
+    document.getElementById("btnLookup").addEventListener("click", lookupQuery);
+    document.getElementById("btnSearch").addEventListener("click", searchByName);
+    window.addEventListener("DOMContentLoaded", lookupQuery);
+  </script>
+</body>
+</html>
+
